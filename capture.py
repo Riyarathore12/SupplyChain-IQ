@@ -8,8 +8,6 @@ folder.mkdir(exist_ok=True)
 
 dataset = Path("DataCoSupplyChainDataset.csv").resolve()
 
-assert dataset.exists(), "Dataset not found"
-
 with sync_playwright() as p:
 
     browser = p.chromium.launch(
@@ -24,18 +22,43 @@ with sync_playwright() as p:
 
     page.goto(
         "http://127.0.0.1:8501",
-        timeout=120000
+        timeout=120000,
+        wait_until="domcontentloaded"
     )
 
-    page.locator('input[type="file"]').first.set_input_files(
-        str(dataset),
-        timeout=120000
-    )
+    page.wait_for_timeout(15000)
 
-    page.wait_for_selector(
-        '[data-testid="stPlotlyChart"]',
-        timeout=180000
-    )
+    uploader = page.locator('input[type="file"]')
+
+    if uploader.count() > 0:
+
+        if not dataset.exists():
+            raise FileNotFoundError(str(dataset))
+
+        print("Uploading dataset...")
+
+        uploader.first.set_input_files(
+            str(dataset),
+            timeout=120000
+        )
+
+    else:
+        print("No uploader detected. Checking dashboard...")
+
+    try:
+        page.wait_for_selector(
+            '[data-testid="stPlotlyChart"]',
+            timeout=180000
+        )
+
+    except Exception:
+        page.screenshot(
+            path="/content/dashboard_debug.png"
+        )
+
+        print(page.locator("body").inner_text()[:3000])
+        browser.close()
+        raise RuntimeError("Dashboard charts not loaded")
 
     page.wait_for_timeout(5000)
 
@@ -44,22 +67,18 @@ with sync_playwright() as p:
         full_page=True
     )
 
+    print("Overview captured")
+
     tabs = page.get_by_role("tab")
-    radios = page.locator(
-        '[data-testid="stSidebar"] [role="radio"]'
-    )
 
-    controls = tabs if tabs.count() else radios
+    if tabs.count() > 0:
 
-    names = controls.all_text_contents()
+        for i in range(tabs.count()):
 
-    for i in range(len(names)):
+            name = tabs.nth(i).inner_text()
+            safe = re.sub(r"[^a-zA-Z0-9]+", "_", name)
 
-        name = names[i].strip() or f"Section_{i+1}"
-        safe = re.sub(r"[^a-zA-Z0-9]+", "_", name)
-
-        try:
-            controls.nth(i).click(timeout=10000)
+            tabs.nth(i).click()
             page.wait_for_timeout(5000)
 
             page.screenshot(
@@ -69,8 +88,27 @@ with sync_playwright() as p:
 
             print("Captured:", name)
 
-        except Exception as e:
-            print("Skipped:", name, str(e))
+    else:
+
+        radios = page.locator(
+            '[data-testid="stSidebar"] '
+            '[data-testid="stRadio"] label'
+        )
+
+        for i in range(radios.count()):
+
+            name = radios.nth(i).inner_text()
+            safe = re.sub(r"[^a-zA-Z0-9]+", "_", name)
+
+            radios.nth(i).click()
+            page.wait_for_timeout(5000)
+
+            page.screenshot(
+                path=f"screenshots/{i+2:02d}_{safe}.png",
+                full_page=True
+            )
+
+            print("Captured:", name)
 
     browser.close()
 
