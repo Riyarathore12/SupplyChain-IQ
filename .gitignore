@@ -1,0 +1,14 @@
+DataCoSupplyChainDataset.csv
+__pycache__/
+.env
+
+*.csv
+*.xlsx
+*.parquet
+*.zip
+*.log
+*.db
+*.sqlite
+.env
+__pycache__/
+.ipynb_checkpoints/
